@@ -1,0 +1,61 @@
+# CI: static checks + unit tests + build, then the browser smoke suites.
+# The E2E job runs against `next dev`: the fixture seed refuses production,
+# and the p1 suite reads mail from /dev/mailbox (404 in production).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # CI-only throwaway values; real secrets live in the secret manager.
+  CONTENT_SIGNING_KEY: ci-only-signing-key-not-a-secret-0123456789
+  DATABASE_FILE: .data/ci.sqlite
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run verify
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run db:seed:fixtures
+      - run: npm run db:seed:demo
+      # Fetches the exchange rates from Frankfurter once (US-69, the "fx" suite needs them).
+      - run: npm run jobs:once
+      - name: Start the app
+        run: |
+          npm run dev -- -p 3000 > dev-server.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://localhost:3000/ && exit 0; sleep 2; done
+          cat dev-server.log; exit 1
+      - name: Browser smoke suites
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          E2E_SHOTS: e2e-shots
+        run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: |
+            e2e-shots
+            dev-server.log
