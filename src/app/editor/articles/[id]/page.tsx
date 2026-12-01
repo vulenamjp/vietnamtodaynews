@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { ArticleActionButton } from "@/components/editor/article-action-button";
 import { ArticleForm, type ArticleFormValues } from "@/components/editor/article-form";
 import { EditorShell } from "@/components/editor/editor-shell";
-import { ArticleStatusBadge } from "@/components/editor/status-badge";
+import { AiAssistedBadge, ArticleStatusBadge } from "@/components/editor/status-badge";
 import { param } from "@/components/admin/filter-bar";
 import { FormMessage } from "@/components/forms/form-parts";
 import { getArticleForEditor, listCategories } from "@/server/articles/articles";
@@ -91,6 +91,7 @@ export default async function EditArticlePage({ params, searchParams }: PageProp
         <div className="flex flex-wrap items-center gap-gutter-sm">
           <ArticleStatusBadge status={article.status} />
           {revision ? <ArticleStatusBadge status={revision.status} /> : null}
+          {article.aiAssisted ? <AiAssistedBadge /> : null}
           <span className="font-mono text-mono-md text-on-surface-variant">/articles/{article.slug}</span>
         </div>
         <p className="font-body text-body-md text-on-surface-variant">

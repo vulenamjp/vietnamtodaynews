@@ -6,7 +6,7 @@ import { ArticleReaderView, type ReaderArticle } from "@/components/article/arti
 import { AccessDenied } from "@/components/admin/admin-shell";
 import { param } from "@/components/admin/filter-bar";
 import { EditorShell } from "@/components/editor/editor-shell";
-import { ArticleStatusBadge } from "@/components/editor/status-badge";
+import { AiAssistedBadge, ArticleStatusBadge } from "@/components/editor/status-badge";
 import { FormMessage } from "@/components/forms/form-parts";
 import { ReasonForm, ReviewButton, ScheduleForm, UnlockForm } from "@/components/review/review-forms";
 import { cn } from "@/lib/utils";
@@ -145,6 +145,7 @@ export default async function ReviewArticlePage({ params, searchParams }: PagePr
       <div className="flex flex-wrap items-center gap-gutter-sm">
         <ArticleStatusBadge status={article.status} />
         {revision ? <ArticleStatusBadge status={revision.status} /> : null}
+        {article.aiAssisted ? <AiAssistedBadge /> : null}
         <span className="font-mono text-mono-md text-on-surface-variant">/articles/{article.slug}</span>
       </div>
 

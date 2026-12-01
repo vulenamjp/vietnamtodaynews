@@ -14,11 +14,13 @@ import {
   RenewPlanForm,
 } from "@/components/admin/admin-forms";
 import { AccessDenied, AdminShell, loadOrDeny } from "@/components/admin/admin-shell";
+import { ApiTokenPanel } from "@/components/admin/api-token-panel";
 import { param } from "@/components/admin/filter-bar";
 import { FormMessage } from "@/components/forms/form-parts";
 import { Badge } from "@/components/ui/badge";
 import { getUserDetail } from "@/server/accounts/accounts";
 import { roleLabels } from "@/server/accounts/permissions";
+import { listApiTokens } from "@/server/api-tokens/api-tokens";
 import { isAppError } from "@/server/errors";
 import { jstToday } from "@/server/plans/dates";
 import { getRequestContext, requirePageUser } from "@/server/request";
@@ -154,6 +156,24 @@ export default async function AdminUserDetailPage({ params, searchParams }: Page
               </div>
             ) : null}
           </div>
+        </Section>
+      ) : null}
+
+      {user.role === "reporter" && !readOnly ? (
+        <Section title="APIトークン（AI執筆ツール用）" id="api-tokens">
+          <ApiTokenPanel
+            userId={user.id}
+            days={ctx.config.editorApi.tokenDays}
+            tokens={listApiTokens(ctx, actor, user.id).map((t) => ({
+              id: t.id,
+              name: t.name,
+              prefix: t.prefix,
+              state: t.state,
+              createdAt: dateTime.format(t.createdAt),
+              expiresAt: dateTime.format(t.expiresAt),
+              lastUsedAt: t.lastUsedAt ? dateTime.format(t.lastUsedAt) : null,
+            }))}
+          />
         </Section>
       ) : null}
 

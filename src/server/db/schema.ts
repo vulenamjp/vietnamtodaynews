@@ -376,6 +376,8 @@ export const articles = sqliteTable(
     scheduledBy: text("scheduled_by"),
     /** Latest submission for review; the queue is ordered by it (AC-30.03). */
     submittedAt: timestamp("submitted_at"),
+    /** Created through the editor API with an AI writing tool (US-74). Shown to editorial staff only, never to readers. */
+    aiAssisted: integer("ai_assisted", { mode: "boolean" }).notNull().default(false),
     approvedBy: text("approved_by"),
     approvedAt: timestamp("approved_at"),
     /** Who made the article visible last (publish, republish or scheduled publish). */
@@ -662,6 +664,32 @@ export const signupBonusClaims = sqliteTable("signup_bonus_claims", {
   userId: text("user_id").notNull(),
   claimedAt: timestamp("claimed_at").notNull(),
 });
+
+/**
+ * Editor API tokens (US-74). Issued by an admin to a reporter; only a SHA-256
+ * of the secret is stored, the plain token is shown once. `prefix` (the first
+ * characters) lets people tell tokens apart in lists.
+ */
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    prefix: text("prefix").notNull(),
+    createdAt: timestamp("created_at").notNull(),
+    createdBy: text("created_by").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+    revokedBy: text("revoked_by"),
+  },
+  (table) => [uniqueIndex("api_tokens_hash_idx").on(table.tokenHash), index("api_tokens_user_idx").on(table.userId)]
+);
+export type ApiToken = typeof apiTokens.$inferSelect;
 
 export type User = typeof users.$inferSelect;
 export type ArticleRevision = typeof articleRevisions.$inferSelect;

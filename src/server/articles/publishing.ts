@@ -91,6 +91,8 @@ export type QueueItem = {
   authorId: string;
   authorLabel: string;
   submittedAt: Date | null;
+  /** Created or edited through the editor API by an AI writing tool (US-74). */
+  aiAssisted: boolean;
 };
 
 export function listReviewQueue(ctx: ServiceContext, actor: Actor, filter: { categoryId?: string; authorId?: string } = {}): QueueItem[] {
@@ -107,6 +109,7 @@ export function listReviewQueue(ctx: ServiceContext, actor: Actor, filter: { cat
       authorId: articles.authorId,
       authorLabel,
       submittedAt: articles.submittedAt,
+      aiAssisted: articles.aiAssisted,
     })
     .from(articles)
     .innerJoin(users, eq(users.id, articles.authorId))
@@ -126,6 +129,7 @@ export function listReviewQueue(ctx: ServiceContext, actor: Actor, filter: { cat
       authorId: articles.authorId,
       authorLabel,
       submittedAt: articleRevisions.submittedAt,
+      aiAssisted: articles.aiAssisted,
     })
     .from(articleRevisions)
     .innerJoin(articles, eq(articles.id, articleRevisions.articleId))

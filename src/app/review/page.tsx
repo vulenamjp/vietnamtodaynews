@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AiAssistedBadge } from "@/components/editor/status-badge";
+
 import { AccessDenied, loadOrDeny } from "@/components/admin/admin-shell";
 import { FilterBar, param } from "@/components/admin/filter-bar";
 import { EditorShell } from "@/components/editor/editor-shell";
@@ -83,6 +85,7 @@ export default async function ReviewQueuePage({ searchParams }: PageProps<"/revi
                           /{item.slug}
                           {item.kind === "revision" ? "（公開中の記事の修正）" : ""}
                         </div>
+                        {item.aiAssisted ? <AiAssistedBadge /> : null}
                       </TableCell>
                       <TableCell>{item.categoryName ?? "—"}</TableCell>
                       <TableCell>{item.authorLabel}</TableCell>

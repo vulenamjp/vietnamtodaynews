@@ -148,6 +148,13 @@
       "when": 1796127834414,
       "tag": "0020_mail_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796139361512,
+      "tag": "0021_api_tokens_ai_assisted",
+      "breakpoints": true
     }
   ]
 }

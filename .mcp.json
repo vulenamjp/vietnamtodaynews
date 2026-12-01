@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "vtn-editor": {
+      "command": "node",
+      "args": ["mcp/vtn-editor.mjs"],
+      "env": {
+        "VTN_API_BASE_URL": "${VTN_API_BASE_URL:-http://localhost:3000}",
+        "VTN_API_TOKEN": "${VTN_API_TOKEN}"
+      }
+    }
+  }
+}

@@ -4,6 +4,8 @@
 >
 > **Implementation (2026-11-30):** the P1 stories US-60, US-62, US-63 and US-64 are implemented using ASM-05, 06, 08, 10 and 11 as drafted; see `phase-6-p1-additions.md`. Those assumptions were confirmed on 2026-12-01. The P2 stories US-61 and US-65…US-68 are also implemented, using ASM-07, 09, 12 and 13 as drafted (confirmed on 2026-12-01); see `phase-7-p2-additions.md`.
 >
+> **Added 2026-12-02 (later):** US-74, an editor API with per-reporter tokens and an MCP server, so that an AI writing tool such as Claude Code can draft and submit articles for review. The product owner accepted the developer's proposal: tokens for reporters only, 90-day lifetime, an "AI-assisted" flag visible to editorial staff only, byline = the reporter who owns the token. Implemented the same day; see `us-74-editor-api.md`.
+>
 > **Added 2026-12-02:** US-72 (sign-up abuse protection) and US-73 (no subscribe prompts for readers who already read everything), both implemented the same day. US-72 also tightens AC-71.02 ("once per address" now means once per mailbox). The numbers in US-72 were proposed by the developer and accepted by the product owner on 2026-12-02; all are configuration.
 >
 > Shared actors and data are those of Parts 1–3 (section 11, "Shared Test Data Conventions"). New sample data is listed per story.
@@ -26,6 +28,7 @@
 | US-71 | Sign-up bonus points, redeemable for premium | P1 | US-01, US-03, US-05, US-16 |
 | US-72 | Sign-up abuse protection | P1 | US-03, US-71, mail provider (D-P3) |
 | US-73 | No subscribe prompts for readers with full access | P2 | US-05, US-41, US-47 |
+| US-74 | Editor API and MCP server for AI writing tools | P2 | US-20, US-21, US-23, US-30, US-11 |
 
 ### New permission rules (continuing PERM-01…PERM-23)
 
@@ -38,6 +41,8 @@
 | PERM-28 | Subscribe to / unsubscribe from the daily digest | Any signed-in account with a verified email; unsubscribe also via the signed link in the email | `anonymous` subscribe: 401 [CONFIRMED 2026-12-01 — ASM-12] |
 | PERM-29 | Call the public read-only API | Everyone, including anonymous | Write methods (POST/PUT/PATCH/DELETE) on the public API: 405 |
 | PERM-30 | Redeem one's own points for premium (US-71) | `member` with a verified email who has accepted the current terms | `anonymous`: 401; editorial roles: 403 + audit; there is no way to spend another account's points |
+| PERM-31 | Issue / revoke an editor API token (US-74) | `system-admin`, `admin`; a token can only be issued **to** a `reporter` | Other roles: 403 + audit; issuing to any non-reporter account: 409 `not_reporter` |
+| PERM-32 | Use the editor API with a token (US-74) | The token's own `reporter`, while the token is neither expired nor revoked and the account is active and still a reporter | No token / invalid / expired / revoked: 401. Other people's articles: 404. Publishing, approving, scheduling: impossible (a reporter never could; 403 + audit) |
 
 ---
 
@@ -378,6 +383,53 @@
 | AC-73.03 | Readers without full access keep them | Given anonymous and `member_cancelled` / When the same pages are opened / Then the header button is shown, and the subscribe box is shown on a category page | Cancelled member on a locked article: 「プランを更新する」 | Links present | Functional | TC-73.03 |
 | AC-73.04 | The day a plan expires | Given a plan expiring today (JST) / When the reader opens a page today, and again tomorrow / Then there is no prompt today, and the prompt is back tomorrow | Boundary: expiry date = today | As stated | Boundary | TC-73.04 |
 
+### US-74 · Editor API and MCP server for AI writing tools
+**As a** reporter, **I want** an AI writing tool (e.g. Claude Code) to create and submit drafts for me, **so that** I can turn press releases, interview notes and data into articles faster, while every article still passes editorial review.
+
+**Priority:** P2. Added 2026-12-02 at the product owner's request.
+
+**Depends on:** US-20 / US-21 (create, edit drafts), US-23 (submit for review), US-30 (review queue), US-11 (admin account screens).
+
+**Decisions (product owner, 2026-12-02, the developer's proposal):**
+- Only **reporters** hold tokens. An admin issues them on the reporter's account page.
+- A token lives **90 days (default, `API_TOKEN_DAYS`)** and can be revoked at any time.
+- Articles created or edited through the API carry an **"AI支援" flag**. Editorial screens show it (review queue, review page, editor); readers, the public API and search engines never see it.
+- **Byline:** the reporter who owns the token, as for any article they write.
+
+**Rules:**
+- A token acts **as its reporter**, with exactly the reporter's rights (PERM-32). It cannot publish, approve or schedule; reviewers keep that step.
+- The plain token (`vtn_…`) is shown **once**, at issue. The database stores only a SHA-256 of it and a short prefix for lists.
+- A token stops working when it is revoked or expired, or when its account is locked, deleted or no longer a reporter.
+- API under `/api/v1/editor`, `Authorization: Bearer vtn_…`, JSON:
+  - `GET /categories` — categories and their sub-topics;
+  - `GET /articles?status=&page=` — the reporter's own articles;
+  - `POST /articles` — create a draft;
+  - `GET /articles/{id}` — status, fields still missing for review, rejection reason, editor URL;
+  - `PATCH /articles/{id}` — update a draft (only the fields sent);
+  - `POST /articles/{id}/submit` — submit for review;
+  - `POST /media` — upload an image (multipart `file`), returns its public URL.
+- Input: only the documented fields (`title`, `slug`, `categoryId`, `topic`, `sapo`, `body`, `coverImageUrl`, `coverImageAlt`, `coverImageCaption`, `keywords`), each as a string (`keywords` also as an array). Anything else is a 400. The body HTML is sanitized exactly as in the editor. `slug` (the URL words) is required when the title has no ASCII words, as in the editor.
+- At most **60 requests per token per minute (default, `EDITOR_API_RATE_PER_MINUTE`)**. Failed authentications are limited per client IP at the same rate.
+- Every change is audited under the reporter's name, as in the editor; issuing and revoking tokens is audited under the admin (`api_token.issue`, `api_token.revoke`).
+- An MCP server (`mcp/vtn-editor.mjs`, configured in `.mcp.json`) exposes the API as tools: `list_categories`, `list_my_articles`, `get_article`, `create_draft`, `update_draft`, `upload_image`, `submit_for_review`. It reads the token from the `VTN_API_TOKEN` environment variable, never from a file in the repository.
+
+**Reference test data:** `reporter1`, `reporter2`, `admin1`, `reviewer1`, `member_active`; a token issued to `reporter1`.
+
+| ID | Criterion | Given / When / Then | Specific data & boundary values | Verifiable expected result | Type | Suggested TC |
+|---|---|---|---|---|---|---|
+| AC-74.01 | An admin issues a token to a reporter, shown once | Given `admin1` on `reporter1`'s page / When they issue a token named "Claude Code" / Then the plain token is shown once and listed afterwards by name and prefix only | Lifetime **90 days (default)** | `vtn_` + 43 characters; only a hash stored; audit `api_token.issue` | Positive | TC-74.01 |
+| AC-74.02 | Only admins issue, only to reporters | Given `reporter1` or `reviewer1` / When they try to issue a token → 403 + audit. Given `admin1` / When they try to issue to `member_active` or `reviewer1` → refused | PERM-31 | 403; 409 `not_reporter` | Security | TC-74.02 |
+| AC-74.03 | Invalid tokens are refused | Given no token, a wrong one, a revoked one, an expired one (day 90), or the token of a locked account or of an account that became a reviewer / When any endpoint is called / Then 401 | Boundary: expiry instant | 401 with `WWW-Authenticate: Bearer`; no data | Security | TC-74.03 |
+| AC-74.04 | Create a draft, flagged AI-assisted | Given a valid token / When `POST /articles` with a title and slug / Then a draft owned by `reporter1` exists, flagged AI-assisted, and the answer lists what is still missing for review | Missing: category, body, cover image | 201; `status: draft`, `aiAssisted: true`, `missingForReview` | Positive | TC-74.04 |
+| AC-74.05 | Update a draft and upload images | Given the draft / When an image is uploaded and the draft is updated with category, topic, body and cover / Then nothing is missing and the URL is composed as usual | Slug `{category}-{words}-{id}` | `missingForReview: {}` | Positive | TC-74.05 |
+| AC-74.06 | Submit for review; no publishing through the API | Given a complete draft / When it is submitted / Then it is `in_review` and further edits are refused until it is back in draft; any attempt to approve or publish as the token's reporter is 403 + audit | Same transitions as US-23 | `in_review`; 409 `withdraw_first`; 403 | Security | TC-74.06 |
+| AC-74.07 | Other people's articles do not exist | Given `reporter2`'s token / When it reads, updates or submits `reporter1`'s article / Then 404 | AC-20.11 | 404 on all three | Security | TC-74.07 |
+| AC-74.08 | Reviewers see the flag, readers never do | Given a submitted AI-assisted article / When `reviewer1` opens the queue and the review page / Then 「AI支援」 is shown; the public article page, the public API and the sitemap never mention it | — | Badge present on editorial screens; no `aiAssisted` in public output | Functional | TC-74.08 |
+| AC-74.09 | Only documented fields | Given a body with `status: "published"` or a non-string title / When it is sent / Then 400 and nothing changes | — | 400 `invalid_fields` | Negative | TC-74.09 |
+| AC-74.10 | Rate limit | Given 60 requests in one minute with one token / When the 61st arrives / Then 429 with `Retry-After` | **60 / minute (default)** | 429 | Boundary | TC-74.10 |
+| AC-74.11 | Revoke | Given an active token / When an admin revokes it / Then the next call is 401 and the list shows it as 無効化済み | — | 401; audit `api_token.revoke` | Functional | TC-74.11 |
+| AC-74.12 | Works from Claude Code through MCP | Given `.mcp.json` and `VTN_API_TOKEN` set / When the tools are called in order (categories → create → upload → update → submit) / Then the article is in the review queue with the AI flag | — | As stated | Functional | TC-74.12 |
+
 ---
 
 ## Assumptions requiring confirmation (ASM-05…ASM-18)
@@ -419,4 +471,5 @@ All confirmed by the product owner on 2026-12-01: ASM-14 as "hide the stock indi
 | US-71 | Sign-up bonus points, redeemable for premium | 12 | TC-71.01 … TC-71.12 |
 | US-72 | Sign-up abuse protection | 11 | TC-72.01 … TC-72.11 |
 | US-73 | No subscribe prompts for readers with full access | 4 | TC-73.01 … TC-73.04 |
-| **Total** | **14 stories (Epic 7)** | **103 AC** | **TC-60.01 … TC-73.04** |
+| US-74 | Editor API and MCP server for AI writing tools | 12 | TC-74.01 … TC-74.12 |
+| **Total** | **15 stories (Epic 7)** | **115 AC** | **TC-60.01 … TC-74.12** |

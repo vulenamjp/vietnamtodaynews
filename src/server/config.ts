@@ -135,6 +135,12 @@ const envSchema = z.object({
   /** Reset mails per (normalised) mailbox per 24 hours; past it the usual answer comes back, nothing is sent. */
   PASSWORD_RESET_EMAIL_MAX_PER_DAY: intFrom(3),
 
+  // --- Editor API (US-74) ----------------------------------------------------
+  /** Lifetime of an editor API token. */
+  API_TOKEN_DAYS: intFrom(90),
+  /** Requests per token per minute; failed authentications are limited per client IP at the same rate. */
+  EDITOR_API_RATE_PER_MINUTE: intFrom(60),
+
   // --- Exchange rates (US-69) ----------------------------------------------
   /** Frankfurter API origin; change only to point at a self-hosted instance. */
   FX_API_BASE_URL: z.string().url().default("https://api.frankfurter.dev"),
@@ -250,6 +256,7 @@ function toConfig(env: z.infer<typeof envSchema>) {
     },
     points: { signupBonus: env.POINTS_SIGNUP_BONUS, perPremiumMonth: env.POINTS_PER_PREMIUM_MONTH, bonusMaxPerIpPerDay: env.POINTS_BONUS_MAX_PER_IP_PER_DAY },
     fx: { apiBaseUrl: env.FX_API_BASE_URL.replace(/\/+$/, ""), refreshMinutes: env.FX_REFRESH_MINUTES, timeoutSeconds: env.FX_TIMEOUT_SECONDS },
+    editorApi: { tokenDays: env.API_TOKEN_DAYS, ratePerMinute: env.EDITOR_API_RATE_PER_MINUTE },
     publicApi: {
       pageSize: env.PUBLIC_API_PAGE_SIZE,
       maxPageSize: env.PUBLIC_API_MAX_PAGE_SIZE,

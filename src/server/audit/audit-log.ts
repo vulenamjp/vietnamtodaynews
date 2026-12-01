@@ -68,6 +68,8 @@ export const auditActions = {
     "account.email_changed",
     "account.self_delete",
   ],
+  /** Editor API tokens (US-74). */
+  apiToken: ["api_token.issue", "api_token.revoke"],
   /** Points (US-71). */
   points: ["points.signup_bonus", "plan.redeem_points"],
   /** Notifications (US-62). */

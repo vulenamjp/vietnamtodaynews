@@ -43,3 +43,12 @@ export function ArticleStatusBadge({ status }: { status: ArticleStatus | Revisio
     </Badge>
   );
 }
+
+/** US-74: the article came in through the editor API from an AI writing tool. Editorial screens only, never shown to readers. */
+export function AiAssistedBadge() {
+  return (
+    <Badge variant="outline" title="AIライティングツールからAPI経由で作成・編集された記事です" className="rounded-sm border-premium/50 bg-premium/10 font-label text-label-md text-premium">
+      AI支援
+    </Badge>
+  );
+}
