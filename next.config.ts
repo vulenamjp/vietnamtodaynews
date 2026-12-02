@@ -42,6 +42,8 @@ const mediaPattern = (() => {
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // NewsImage optimizes only images from these hosts; any other https cover URL is shown as is.
+  env: { NEXT_PUBLIC_IMAGE_HOSTS: mediaPattern.map((p) => p.hostname).join(",") },
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

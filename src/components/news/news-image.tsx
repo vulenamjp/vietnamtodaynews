@@ -19,6 +19,23 @@ type NewsImageProps = {
 
 const resolve = (image: ImageKey | string): string => (image in images ? images[image as ImageKey] : image);
 
+const optimizableHosts = new Set((process.env.NEXT_PUBLIC_IMAGE_HOSTS ?? "").split(",").filter(Boolean));
+
+/**
+ * next/image may only optimize local files and hosts listed in remotePatterns.
+ * Uploaded `/media/...` files skip it on purpose, and editors may also set any
+ * https cover URL (e.g. a stock photo), which would otherwise throw at render.
+ */
+function skipOptimization(src: string): boolean {
+  if (src.startsWith("/media/")) return true;
+  if (!/^https?:\/\//i.test(src)) return false;
+  try {
+    return !optimizableHosts.has(new URL(src).hostname);
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Editorial image frame: fills its parent box, crops with object-cover,
  * and keeps the 2px broadsheet corner. Uploaded media (`/media/...`) is
@@ -40,7 +57,7 @@ export function NewsImage({ image, alt, className, sizes = "100vw", priority }: 
           fill
           sizes={sizes}
           priority={priority}
-          unoptimized={src.startsWith("/media/")}
+          unoptimized={skipOptimization(src)}
           className="object-cover"
           onError={() => setFailedSrc(src)}
         />
