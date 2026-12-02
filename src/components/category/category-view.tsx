@@ -48,7 +48,8 @@ export type CategoryViewProps = {
   /** This category's own ranking (AC-45.07). */
   ranking: Record<"24h" | "week", { label: string; items: { href: string; title: string }[] }>;
   /** False for readers who already read everything (plan in effect, editorial roles). */
-  showSubscribe?: boolean;
+  /** Sidebar call to action (see getPromoCta); null hides it. */
+  promo?: { title: string; body: string; cta: string; href: string } | null;
 };
 
 const dateLabel = (date: Date) => formatJst(date).replace(/^\d+年/, "");
@@ -57,7 +58,7 @@ const dateLabel = (date: Date) => formatJst(date).replace(/^\d+年/, "");
  * Category landing page (US-42): sub-topic chips and pagination are plain
  * links, so the server renders exactly one filtered page per URL.
  */
-export function CategoryView({ slug, title, totalCount, topics, activeTopic, featured, articles, page, pageSize, filteredTotal, ranking, showSubscribe = true }: CategoryViewProps) {
+export function CategoryView({ slug, title, totalCount, topics, activeTopic, featured, articles, page, pageSize, filteredTotal, ranking, promo = null }: CategoryViewProps) {
   const pages = Math.max(1, Math.ceil(filteredTotal / pageSize));
   const href = (params: { topic?: string | null; page?: number }) => {
     const search = new URLSearchParams();
@@ -177,7 +178,7 @@ export function CategoryView({ slug, title, totalCount, topics, activeTopic, fea
         <aside className="hidden flex-col gap-gutter-md lg:col-span-4 lg:flex">
           <AccessRanking title={`${title}のアクセスランキング`} periods={ranking} />
           <ExchangeRatePanel />
-          {showSubscribe ? <SubscribeCta title="ベトナム経済の深層を毎日お届け" body="電子版スタンダードなら会員限定記事がすべて読み放題です。" cta="電子版を購読する" /> : null}
+          {promo ? <SubscribeCta {...promo} /> : null}
         </aside>
       </div>
     </main>

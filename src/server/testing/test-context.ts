@@ -18,7 +18,7 @@ import { closeDb, createTempDir, createTestDb } from "@/server/testing/test-db";
 export async function createHarness(options: { now?: Date; config?: Record<string, string> } = {}) {
   const db = createTestDb();
   let now = options.now ?? new Date("2026-11-30T03:00:00Z"); // 12:00 JST
-  const config: AppConfig = loadConfig({ CONTENT_SIGNING_KEY: "x".repeat(32), ...options.config });
+  const config: AppConfig = loadConfig({ CONTENT_SIGNING_KEY: "x".repeat(32), ACCESS_MODE: "paid", ...options.config });
   const ids = await seedTestActors(db, { now });
   // TEST DATA: managed sub-topics used by the article suites (US-61, ASM-07).
   for (const { id: categoryId } of db.select({ id: categories.id }).from(categories).all()) {

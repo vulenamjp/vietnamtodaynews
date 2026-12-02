@@ -130,6 +130,8 @@ export function submitPlanRequest(
   confirmation?: { shownPriceYen: number }
 ): { paymentInstructions: string } {
   const self = requireUser(ctx, actor, "plan.request", { type: "plan" });
+  // ACCESS_MODE=members: reading is free, so there is nothing to request (the pages redirect away too).
+  if (ctx.config.access.mode === "members") throw new AppError("conflict", "現在、有料プランの受付は行っていません。会員の方はすべての記事を無料でお読みいただけます。", "plans_closed");
   // Editorial roles already read everything and do not use this flow (AC-06.11).
   if (self.user.role !== "member") deny(ctx, actor, "plan.request", { type: "user", id: self.user.id, label: self.user.email });
   // A plan request is a new contract: it needs consent to the current terms.

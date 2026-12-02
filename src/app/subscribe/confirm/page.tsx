@@ -15,6 +15,7 @@ import { orderConfirmationRows } from "@/content/legal/documents";
 import { openPlaceholders } from "@/content/legal/placeholders";
 import { parseRequestCycle, planPrice } from "@/lib/plan-pricing";
 import { getConfig } from "@/server/config";
+import { freeForMembers } from "@/server/reading/reading";
 import { requirePageUser } from "@/server/request";
 
 import { subscribeViewerState } from "../viewer";
@@ -29,7 +30,8 @@ export const metadata: Metadata = { title: "お申し込み内容の確認", rob
  */
 export default async function ConfirmSubscriptionPage({ searchParams }: PageProps<"/subscribe/confirm">) {
   const cycle = parseRequestCycle((await searchParams).cycle);
-  if (!cycle) redirect("/subscribe");
+  // ACCESS_MODE=members: no plan requests; /subscribe sends the reader on.
+  if (!cycle || freeForMembers(getConfig())) redirect("/subscribe");
   // Sign-in, forced password change and the terms re-consent gate (a request is a new contract).
   await requirePageUser(`/subscribe/confirm?cycle=${cycle}`);
   const viewer = await subscribeViewerState();

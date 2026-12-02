@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 
 import { FormMessage } from "@/components/forms/form-parts";
@@ -11,6 +12,7 @@ import { Panel } from "@/components/news/panel";
 import { SubscriptionPlans } from "@/components/subscription/subscription-plans";
 import { subscriptionCopy } from "@/lib/news-data";
 import { getConfig } from "@/server/config";
+import { freeForMembers } from "@/server/reading/reading";
 import { getPointsView } from "@/server/points/points";
 import { getCurrentActor, getRequestContext } from "@/server/request";
 
@@ -22,6 +24,8 @@ export const metadata: Metadata = {
 };
 
 export default async function SubscribePage({ searchParams }: PageProps<"/subscribe">) {
+  // ACCESS_MODE=members: nothing is for sale; send readers to free sign-up (or their account page).
+  if (freeForMembers(getConfig())) redirect((await getCurrentActor()).kind === "user" ? "/account#plan" : "/register");
   const [viewer, account, params] = await Promise.all([subscribeViewerState(), getHeaderAccount(), searchParams]);
   const withdrawn = params.withdrawn === "1" && viewer === "eligible";
   // US-71: a member with enough points is told they can use them instead of paying.

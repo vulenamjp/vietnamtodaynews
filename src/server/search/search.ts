@@ -8,6 +8,7 @@ import type { ServiceContext } from "@/server/context";
 import { articles, categories, subscriptions, type Role } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { jstToday } from "@/server/plans/dates";
+import { freeForMembers } from "@/server/reading/reading";
 import { parseJstInput } from "@/lib/jst";
 
 /**
@@ -113,10 +114,14 @@ export function searchTitles(ctx: Pick<ServiceContext, "db">, query: SearchQuery
 // US-48 content search — plan in effect or editorial role
 // ---------------------------------------------------------------------------
 
-/** PERM-02: editorial roles, or a member whose plan is in effect today (checked in the DB each time). */
-export function canSearchContent(ctx: Pick<ServiceContext, "db" | "now">, actor: Actor): boolean {
+/**
+ * PERM-02: editorial roles, or a member whose plan is in effect today (checked in the DB each time).
+ * In the free-for-members mode any verified member may search bodies too.
+ */
+export function canSearchContent(ctx: Pick<ServiceContext, "db" | "now" | "config">, actor: Actor): boolean {
   if (actor.kind === "anonymous") return false;
   if (editorialRoles.includes(actor.user.role)) return true;
+  if (freeForMembers(ctx.config)) return actor.user.emailVerifiedAt != null;
   const plan = ctx.db.select().from(subscriptions).where(eq(subscriptions.userId, actor.user.id)).get();
   return plan?.status === "active" && plan.expiresOn >= jstToday(ctx.now);
 }

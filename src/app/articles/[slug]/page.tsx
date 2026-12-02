@@ -9,7 +9,7 @@ import { CommentsSection } from "@/components/comments/comments-section";
 import { getCommentsSection } from "@/server/comments/comments";
 import { MarketTicker } from "@/components/layout/market-ticker";
 import { SiteFrame } from "@/components/layout/site-frame";
-import { getHeaderAccount, getNavItems, SiteHeader } from "@/components/layout/site-header";
+import { getHeaderAccount, getJoinCta, getNavItems, getPromoCta, SiteHeader } from "@/components/layout/site-header";
 import { ArticleRow } from "@/components/news/article-row";
 import { ExchangeRatePanel } from "@/components/news/market-snapshot";
 import { Panel } from "@/components/news/panel";
@@ -61,6 +61,8 @@ export default async function ArticlePage({ params }: PageProps<"/articles/[slug
   const save = { articleId: article.id, initialSaved: article.saved, signedIn: actor.kind === "user", loginHref };
   const related = article.categoryId ? listPublished(ctx, { categoryId: article.categoryId, pageSize: 3, excludeIds: [article.id] }).cards : [];
   const categoryLink = article.categorySlug ? categoryHref(article.categorySlug) : "/";
+  const account = await getHeaderAccount();
+  const promo = article.right.full ? null : getPromoCta(account, "電子版スタンダードなら半導体・金融・法改正の独占分析記事がすべて読み放題です。");
 
   return (
     <SiteFrame
@@ -69,7 +71,7 @@ export default async function ArticlePage({ params }: PageProps<"/articles/[slug
       header={
         <>
           <SiteHeader activeHref={categoryLink} className="hidden lg:block" />
-          <ArticleTopBar activeHref={categoryLink} account={await getHeaderAccount()} navItems={getNavItems()} path={path} save={save} className="lg:hidden" />
+          <ArticleTopBar activeHref={categoryLink} account={account} navItems={getNavItems()} join={getJoinCta(account)} path={path} save={save} className="lg:hidden" />
         </>
       }
     >
@@ -149,13 +151,7 @@ export default async function ArticlePage({ params }: PageProps<"/articles/[slug
                 </ul>
               </Panel>
             ) : null}
-            {article.right.full ? null : (
-              <SubscribeCta
-                title="ベトナム経済の深層を毎日お届け"
-                body="電子版スタンダードなら半導体・金融・法改正の独占分析記事がすべて読み放題です。"
-                cta={article.cta === "renew" ? "プランを更新する" : "電子版を購読する"}
-              />
-            )}
+            {promo ? <SubscribeCta {...promo} cta={article.cta === "renew" ? "プランを更新する" : promo.cta} /> : null}
           </aside>
         </div>
       </main>

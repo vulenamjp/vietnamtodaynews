@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { param } from "@/components/admin/filter-bar";
 import { CategoryView } from "@/components/category/category-view";
 import { SiteFrame } from "@/components/layout/site-frame";
-import { getHeaderAccount } from "@/components/layout/site-header";
+import { getHeaderAccount, getPromoCta } from "@/components/layout/site-header";
 import { categoryHref } from "@/lib/routes";
 import { getDb } from "@/server/db/client";
 import { rankingPeriods } from "@/server/ranking/ranking-view";
@@ -50,7 +50,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps<"
         pageSize={PAGE_SIZE}
         filteredTotal={result.total}
         ranking={rankingPeriods(ctx.db, category.id)}
-        showSubscribe={!(await getHeaderAccount())?.hasFullAccess}
+        promo={getPromoCta(await getHeaderAccount(), "電子版スタンダードなら会員限定記事がすべて読み放題です。")}
       />
     </SiteFrame>
   );

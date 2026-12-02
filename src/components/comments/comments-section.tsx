@@ -58,9 +58,21 @@ export function CommentsSection({ section, maxChars, loginHref }: { section: Sec
         <p className="font-body text-body-md text-on-surface-variant">この記事のコメント受付は終了しました。</p>
       ) : section.postBlockedReason === "anonymous" ? (
         <p className="font-body text-body-md text-on-surface-variant">
-          コメントの投稿は電子版をご契約中の会員の方のみご利用いただけます。
+          {section.freeForMembers ? "コメントの投稿は会員（登録無料）の方がご利用いただけます。" : "コメントの投稿は電子版をご契約中の会員の方のみご利用いただけます。"}
           <Link href={loginHref} className="ml-1 font-label text-label-lg text-primary underline underline-offset-4">
             ログイン
+          </Link>
+          {section.freeForMembers ? (
+            <Link href="/register" className="ml-1 font-label text-label-lg text-primary underline underline-offset-4">
+              無料会員登録
+            </Link>
+          ) : null}
+        </p>
+      ) : section.postBlockedReason === "unverified" ? (
+        <p className="font-body text-body-md text-on-surface-variant">
+          コメントを投稿するには、メールアドレスの確認を完了してください。
+          <Link href="/account" className="ml-1 font-label text-label-lg text-primary underline underline-offset-4">
+            確認メールを再送する
           </Link>
         </p>
       ) : (

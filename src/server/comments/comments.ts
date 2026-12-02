@@ -9,7 +9,7 @@ import { deny, requireRoles, requireUser, toAuditActor, type Actor, type UserAct
 import type { ServiceContext } from "@/server/context";
 import { articles, commentReports, comments, users, type Role } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
-import { readingRight, windowsInEffect } from "@/server/reading/reading";
+import { freeForMembers, readingRight, windowsInEffect } from "@/server/reading/reading";
 
 /**
  * Comments (US-65) and their moderation (US-66).
@@ -49,8 +49,10 @@ export type CommentsSection = {
   closed: boolean;
   canPost: boolean;
   /** Why the viewer cannot post, for the UI. */
-  postBlockedReason: "anonymous" | "no_plan" | "closed" | null;
+  postBlockedReason: "anonymous" | "unverified" | "no_plan" | "closed" | null;
   isModerator: boolean;
+  /** ACCESS_MODE=members: posting is open to every verified member, so the UI invites sign-up, not a plan. */
+  freeForMembers: boolean;
 };
 
 const notFound = () => new AppError("not_found", "記事が見つかりません。");
@@ -63,11 +65,12 @@ function publishedArticle(ctx: ServiceContext, articleId: string) {
 
 const isModerator = (actor: Actor) => actor.kind === "user" && (moderatorRoles as readonly Role[]).includes(actor.user.role);
 
-/** PERM-26: an editorial role, or a member whose plan is in effect today. */
+/** PERM-26: an editorial role, or a member whose plan is in effect today (any verified member in the free-for-members mode). */
 function mayPost(ctx: ServiceContext, actor: Actor, article: typeof articles.$inferSelect): boolean {
   if (actor.kind !== "user") return false;
   if (editorialRoles.includes(actor.user.role)) return true;
-  return readingRight(ctx, actor, article, false).reason === "premium";
+  const { reason } = readingRight(ctx, actor, article, false);
+  return reason === "premium" || reason === "member";
 }
 
 function fullRights(ctx: ServiceContext, actor: Actor, article: typeof articles.$inferSelect): boolean {
@@ -112,8 +115,17 @@ export function getCommentsSection(ctx: ServiceContext, actor: Actor, articleId:
   }
 
   const canPost = mayPost(ctx, actor, article) && !article.commentsClosed;
-  const postBlockedReason = canPost ? null : actor.kind === "anonymous" ? "anonymous" : article.commentsClosed ? "closed" : "no_plan";
-  return { articleId: article.id, count: n, visible, comments: list, closed: article.commentsClosed, canPost, postBlockedReason, isModerator: moderator };
+  const free = freeForMembers(ctx.config);
+  const postBlockedReason = canPost
+    ? null
+    : actor.kind === "anonymous"
+      ? "anonymous"
+      : article.commentsClosed
+        ? "closed"
+        : free
+          ? "unverified"
+          : "no_plan";
+  return { articleId: article.id, count: n, visible, comments: list, closed: article.commentsClosed, canPost, postBlockedReason, isModerator: moderator, freeForMembers: free };
 }
 
 export function postComment(ctx: ServiceContext, actor: Actor, articleId: string, rawBody: string): CommentView {

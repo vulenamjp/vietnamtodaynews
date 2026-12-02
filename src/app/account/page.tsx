@@ -13,6 +13,7 @@ import { roleLabels } from "@/server/accounts/permissions";
 import { getConfig } from "@/server/config";
 import { getMyPlan } from "@/server/plans/plans";
 import { getPointsView, getRedemptionQuote, pointsReasonLabels } from "@/server/points/points";
+import { freeForMembers } from "@/server/reading/reading";
 import { formatJst } from "@/lib/jst";
 import { getRequestContext, requirePageUser } from "@/server/request";
 
@@ -25,6 +26,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const isMember = user.role === "member";
   const ctx = await getRequestContext();
   const plan = isMember ? getMyPlan(ctx, actor) : null;
+  const free = freeForMembers(ctx.config);
   const digest = isSubscribed(ctx.db, user.id);
   const points = isMember ? getPointsView(ctx, user.id) : null;
   const redeemQuote = points ? getRedemptionQuote(ctx, user.id) : null;
@@ -50,7 +52,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         {user.emailVerifiedAt ? null : (
           <div className="flex flex-col gap-gutter-sm rounded-sm border border-border bg-surface-low p-gutter-sm">
             <p className="font-body text-body-md text-foreground">
-              メールアドレスの確認が完了していません。プランのお申し込みには確認が必要です。
+              {free
+                ? "メールアドレスの確認が完了していません。確認が済むと、すべての記事を全文でお読みいただけます。"
+                : "メールアドレスの確認が完了していません。プランのお申し込みには確認が必要です。"}
             </p>
             <ResendVerificationForm />
           </div>
@@ -65,7 +69,14 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         <ChangeEmailForm />
       </Section>
 
-      {plan ? (
+      {plan && free && plan.status === "none" ? (
+        // ACCESS_MODE=members: nothing to buy, so no plan section and no purchase button.
+        <Section title="記事の閲覧" id="plan">
+          <p className="font-body text-body-md text-on-surface-variant">
+            {user.emailVerifiedAt ? "現在、会員の方はすべての記事を無料で全文閲覧できます。" : "メールアドレスの確認が済むと、すべての記事を無料で全文閲覧できます。"}
+          </p>
+        </Section>
+      ) : plan ? (
         <Section title="ご利用中のプラン" id="plan">
           {withdrawn === "1" && plan.status !== "pending" ? <FormMessage state={{ ok: true, message: "お申し込みを取り消しました。" }} /> : null}
           <PlanSummary plan={plan} paymentInstructions={getConfig().plans.paymentInstructions} />

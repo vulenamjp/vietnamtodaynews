@@ -18,7 +18,18 @@ import { siteName } from "@/lib/news-data";
 import { cn } from "@/lib/utils";
 
 /** Mobile menu: category list plus account actions, in a shadcn Sheet. */
-export function MobileNavSheet({ activeHref, account, navItems }: { activeHref?: string; account: HeaderAccountInfo; navItems: NavItem[] }) {
+export function MobileNavSheet({
+  activeHref,
+  account,
+  navItems,
+  join = { href: "/subscribe", long: "電子版を購読" },
+}: {
+  activeHref?: string;
+  account: HeaderAccountInfo;
+  navItems: NavItem[];
+  /** The sign-up / subscribe button for signed-out readers (see getJoinCta). */
+  join?: { href: string; long: string } | null;
+}) {
   const { pending, logout } = useLogout();
   return (
     <Sheet>
@@ -62,9 +73,11 @@ export function MobileNavSheet({ activeHref, account, navItems }: { activeHref?:
           ) : (
             <>
               <LoginLink className="h-8 flex-1" />
-              <Link href="/subscribe" className={cn(buttonVariants(), "flex-1")}>
-                電子版を購読
-              </Link>
+              {join ? (
+                <Link href={join.href} className={cn(buttonVariants(), "flex-1")}>
+                  {join.long}
+                </Link>
+              ) : null}
             </>
           )}
         </div>

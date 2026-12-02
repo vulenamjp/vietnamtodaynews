@@ -17,6 +17,7 @@ import { listCategories } from "@/server/articles/articles";
 import { isAppError } from "@/server/errors";
 import { getCurrentActor, getRequestContext } from "@/server/request";
 import { canSearchContent, searchContent, searchTitles, type SearchResult } from "@/server/search/search";
+import { freeForMembers } from "@/server/reading/reading";
 
 export const metadata: Metadata = { title: "記事検索", robots: { index: false } };
 
@@ -32,6 +33,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const ctx = await getRequestContext();
   const actor = await getCurrentActor();
   const contentAllowed = canSearchContent(ctx, actor);
+  const free = freeForMembers(ctx.config);
   const q = param(sp.q) ?? "";
   const mode = param(sp.mode) === "content" ? "content" : "title";
   const query = {
@@ -102,7 +104,16 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               // Title search is the only mode here: no lone radio, and no content option at all (AC-48.02).
               <p className="font-label text-label-md text-on-surface-variant">
                 <input type="hidden" name="mode" value="title" />
-                記事のタイトルから検索します。本文検索は<Link href="/subscribe" className="text-primary underline">電子版スタンダード</Link>のご契約者がご利用いただけます。
+                記事のタイトルから検索します。
+                {free ? (
+                  actor.kind === "anonymous" ? (
+                    <>本文検索は<Link href="/register" className="text-primary underline">会員（登録無料）</Link>の方がご利用いただけます。</>
+                  ) : (
+                    <>本文検索は<Link href="/account" className="text-primary underline">メールアドレスの確認</Link>後にご利用いただけます。</>
+                  )
+                ) : (
+                  <>本文検索は<Link href="/subscribe" className="text-primary underline">電子版スタンダード</Link>のご契約者がご利用いただけます。</>
+                )}
               </p>
             )}
 

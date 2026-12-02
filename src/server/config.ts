@@ -78,6 +78,12 @@ const envSchema = z.object({
   REMEMBER_ME_DAYS: intFrom(30),
   PASSWORD_RESET_LINK_MINUTES: intFrom(60),
   RENEWAL_REMINDER_DAYS: intFrom(7),
+  /**
+   * Who reads full articles. "members" (launch phase): every member whose email
+   * is verified, free of charge; purchase prompts are hidden. "paid": only a
+   * plan in effect (or an open unlock window), as in section 7.2.
+   */
+  ACCESS_MODE: z.enum(["members", "paid"]).default("members"),
   PREVIEW_MAX_CHARS: intFrom(300),
   PREVIEW_DIVISOR: intFrom(3),
   TRASH_RETENTION_DAYS: intFrom(30),
@@ -234,6 +240,7 @@ function toConfig(env: z.infer<typeof envSchema>) {
     },
     admin: { userListPageSize: env.USER_LIST_PAGE_SIZE },
     plans: { renewalReminderDays: env.RENEWAL_REMINDER_DAYS, paymentInstructions: env.PLAN_PAYMENT_INSTRUCTIONS },
+    access: { mode: env.ACCESS_MODE },
     preview: { maxChars: env.PREVIEW_MAX_CHARS, divisor: env.PREVIEW_DIVISOR },
     trash: { retentionDays: env.TRASH_RETENTION_DAYS },
     publishing: { scheduledMaxDelaySeconds: env.SCHEDULED_PUBLISH_MAX_DELAY_SECONDS },

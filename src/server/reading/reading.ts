@@ -6,6 +6,7 @@ import { recordPermissionDenied } from "@/server/audit/audit-log";
 import { toAuditActor, type Actor } from "@/server/auth/actor";
 import { buildPreview } from "@/server/content/preview";
 import { sanitizeArticleHtml } from "@/server/content/sanitize";
+import type { AppConfig } from "@/server/config";
 import { contentStoreOf, type ServiceContext } from "@/server/context";
 import type { Db } from "@/server/db/client";
 import {
@@ -38,11 +39,20 @@ import type { SeoArticle } from "@/server/seo/article-seo";
 const editorialRoles: readonly Role[] = ["system-admin", "admin", "reviewer", "reporter"];
 
 export type ReadingRight =
-  | { full: true; reason: "editorial" | "premium" | "within_paid_period" | "unlocked" }
-  | { full: false; reason: "anonymous" | "no_plan" | "after_paid_period" };
+  | { full: true; reason: "editorial" | "member" | "premium" | "within_paid_period" | "unlocked" }
+  | { full: false; reason: "anonymous" | "unverified" | "no_plan" | "after_paid_period" };
 
-/** The paywall call to action that fits the reader (AC-40.13, AC-47.07). */
-export type PaywallCta = "signup" | "subscribe" | "renew";
+/**
+ * The paywall call to action that fits the reader (AC-40.13, AC-47.07).
+ * "register" / "verify" belong to the free-for-members mode.
+ */
+export type PaywallCta = "register" | "verify" | "signup" | "subscribe" | "renew";
+
+/** True while every verified member reads full articles for free (ACCESS_MODE=members). */
+export const freeForMembers = (config: Pick<AppConfig, "access">): boolean => config.access.mode === "members";
+
+/** A member account whose email address is confirmed. */
+const isVerified = (actor: Actor) => actor.kind === "user" && actor.user.emailVerifiedAt != null;
 
 /** JST calendar date of an instant. */
 const jstDate = (date: Date) => jstToday(date);
@@ -53,9 +63,10 @@ const jstDate = (date: Date) => jstToday(date);
  * articles whose ORIGINAL publish date ≤ the expiry date; a cancelled plan
  * counts as expired on the cancellation date (ASM-03, confirmed);
  * the unlock window opens the article to everyone.
+ * In the free-for-members mode a verified email is all it takes.
  */
 export function readingRight(
-  ctx: Pick<ServiceContext, "db" | "now">,
+  ctx: Pick<ServiceContext, "db" | "now" | "config">,
   actor: Actor,
   article: Pick<Article, "status" | "originalPublishedAt">,
   unlocked: boolean
@@ -63,6 +74,7 @@ export function readingRight(
   if (actor.kind === "user" && editorialRoles.includes(actor.user.role)) return { full: true, reason: "editorial" };
   if (unlocked) return { full: true, reason: "unlocked" };
   if (actor.kind === "anonymous") return { full: false, reason: "anonymous" };
+  if (freeForMembers(ctx.config)) return isVerified(actor) ? { full: true, reason: "member" } : { full: false, reason: "unverified" };
 
   const plan = ctx.db.select().from(subscriptions).where(eq(subscriptions.userId, actor.user.id)).get();
   if (!plan) return { full: false, reason: "no_plan" };
@@ -76,9 +88,10 @@ export function readingRight(
   return { full: false, reason: "after_paid_period" };
 }
 
-export function paywallCta(right: ReadingRight): PaywallCta | null {
+export function paywallCta(right: ReadingRight, config: Pick<AppConfig, "access">): PaywallCta | null {
   if (right.full) return null;
-  if (right.reason === "anonymous") return "signup";
+  if (right.reason === "unverified") return "verify";
+  if (right.reason === "anonymous") return freeForMembers(config) ? "register" : "signup";
   return right.reason === "after_paid_period" ? "renew" : "subscribe";
 }
 
@@ -154,7 +167,7 @@ export async function getArticlePage(ctx: ServiceContext, actor: Actor, slug: st
     updatedAt: article.updatedAt,
     html: preview ? preview.html : sanitizeArticleHtml(body),
     right,
-    cta: paywallCta(right),
+    cta: paywallCta(right, ctx.config),
     unlocked,
     preview: preview ? { totalChars: preview.totalChars, previewChars: preview.previewChars } : null,
     saved: actor.kind === "user" ? isSaved(ctx.db, actor.user.id, article.id) : false,

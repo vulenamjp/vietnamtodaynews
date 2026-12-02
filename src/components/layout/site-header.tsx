@@ -12,6 +12,7 @@ import { listVisibleCategories } from "@/server/categories/categories";
 import { getConfig } from "@/server/config";
 import { getDb } from "@/server/db/client";
 import { getPlanView } from "@/server/plans/plans";
+import { freeForMembers } from "@/server/reading/reading";
 import { getCurrentActor } from "@/server/request";
 
 type SiteHeaderProps = {
@@ -30,9 +31,30 @@ export async function getHeaderAccount(): Promise<HeaderAccountInfo> {
     email: user.email,
     isAdmin: user.role === "system-admin" || user.role === "admin",
     isEditorial,
-    // Same rule as the paywall: editorial roles, or a plan that is active and not past its expiry date (JST).
-    hasFullAccess: isEditorial || getPlanView({ db: getDb(), now: new Date(), config: getConfig() }, user.id).status === "active",
+    // Same rule as the paywall: editorial roles, a verified member while reading is free for members,
+    // or a plan that is active and not past its expiry date (JST).
+    hasFullAccess:
+      isEditorial ||
+      (freeForMembers(getConfig()) && user.emailVerifiedAt != null) ||
+      getPlanView({ db: getDb(), now: new Date(), config: getConfig() }, user.id).status === "active",
   };
+}
+
+/** The masthead's call to action: free sign-up while reading is free for members, otherwise the subscription. */
+export type JoinCta = { href: string; short: string; long: string } | null;
+
+export function getJoinCta(account: HeaderAccountInfo): JoinCta {
+  if (freeForMembers(getConfig())) return account ? null : { href: "/register", short: "無料登録", long: "無料会員登録" };
+  return account?.hasFullAccess ? null : { href: "/subscribe", short: "購読", long: "電子版を購読" };
+}
+
+/** The sidebar promotion (category and article pages), or null when it has nothing to offer this reader. */
+export function getPromoCta(account: HeaderAccountInfo, body: string): { title: string; body: string; cta: string; href: string } | null {
+  const title = "ベトナム経済の深層を毎日お届け";
+  if (freeForMembers(getConfig())) {
+    return account ? null : { title, body: "無料会員登録で、すべての記事を全文でお読みいただけます。", cta: "無料会員登録", href: "/register" };
+  }
+  return account?.hasFullAccess ? null : { title, body, cta: "電子版を購読する", href: "/subscribe" };
 }
 
 /**
@@ -47,13 +69,14 @@ export function getNavItems(): NavItem[] {
 export async function SiteHeader({ activeHref, className }: SiteHeaderProps) {
   const account = await getHeaderAccount();
   const navItems = getNavItems();
+  const join = getJoinCta(account);
 
   return (
     <header className={cn("sticky top-0 z-30 border-b border-border bg-surface-lowest", className)}>
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-gutter-sm px-page-margin py-gutter-sm lg:gap-gutter-md">
         <div className="flex min-w-0 items-center gap-gutter-sm">
           <div className="lg:hidden">
-            <MobileNavSheet activeHref={activeHref} account={account} navItems={navItems} />
+            <MobileNavSheet activeHref={activeHref} account={account} navItems={navItems} join={join} />
           </div>
           <Link
             href="/"
@@ -72,12 +95,12 @@ export async function SiteHeader({ activeHref, className }: SiteHeaderProps) {
             <Search className="size-5" aria-hidden="true" />
           </Link>
           {account ? <HeaderAccountMenu account={account} /> : <LoginLink className="hidden lg:inline-flex" />}
-          {account?.hasFullAccess ? null : (
-            <Link href="/subscribe" className={buttonVariants({ size: "sm" })}>
-              <span className="lg:hidden">購読</span>
-              <span className="hidden lg:inline">電子版を購読</span>
+          {join ? (
+            <Link href={join.href} className={buttonVariants({ size: "sm" })}>
+              <span className="lg:hidden">{join.short}</span>
+              <span className="hidden lg:inline">{join.long}</span>
             </Link>
-          )}
+          ) : null}
         </div>
       </div>
 

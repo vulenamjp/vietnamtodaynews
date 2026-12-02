@@ -14,6 +14,7 @@ import { formatJst, toJstInputValue } from "@/lib/jst";
 import { getReviewView } from "@/server/articles/publishing";
 import { sanitizeArticleHtml } from "@/server/content/sanitize";
 import { isAppError } from "@/server/errors";
+import { freeForMembers } from "@/server/reading/reading";
 import { getRequestContext, requirePageUser } from "@/server/request";
 
 export const metadata: Metadata = { title: "審査・公開", robots: { index: false } };
@@ -110,6 +111,7 @@ export default async function ReviewArticlePage({ params, searchParams }: PagePr
     html: preview ? preview.html : fullHtml,
     badge: target === "article" && unlockedNow ? "unlocked" : "members",
     paywalled: Boolean(preview?.truncated),
+    cta: freeForMembers(ctx.config) ? "register" : "signup",
   };
 
   const notice = doneMessages[param(sp.done) ?? ""];

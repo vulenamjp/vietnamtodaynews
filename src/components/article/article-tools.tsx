@@ -116,11 +116,14 @@ export function ArticleTopBar({
   navItems,
   path,
   save,
+  join,
   className,
 }: {
   activeHref?: string;
   account: HeaderAccountInfo;
   navItems: NavItem[];
+  /** Sign-up / subscribe button in the menu for signed-out readers. */
+  join?: { href: string; long: string } | null;
   path: string;
   save: SaveProps;
   className?: string;
@@ -130,7 +133,7 @@ export function ArticleTopBar({
   return (
     <header className={cn("sticky top-0 z-30 flex items-center justify-between gap-gutter-xs border-b border-border bg-surface-lowest px-gutter-sm py-gutter-xs", className)}>
       <div className="flex min-w-0 items-center gap-gutter-xs">
-        <MobileNavSheet activeHref={activeHref} account={account} navItems={navItems} />
+        <MobileNavSheet activeHref={activeHref} account={account} navItems={navItems} join={join} />
         <Link
           href="/"
           className="inline-flex min-h-11 min-w-0 items-center truncate whitespace-nowrap font-headline text-title-md tracking-tight text-primary min-[380px]:text-title-lg"

@@ -7,6 +7,8 @@
 // (npm run e2e:clean), so they never fill the home page of the dev database.
 // Needs a running app with the fixture accounts (npm run db:seed:fixtures) and
 // the demo articles (npm run db:seed:demo). Exit code 1 if any scenario fails.
+// The paywall / plan suites (reading, review, discovery, p1, p2, points) expect
+// the paid mode: start the app with ACCESS_MODE=paid before running them.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
