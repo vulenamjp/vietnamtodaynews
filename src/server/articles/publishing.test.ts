@@ -11,6 +11,7 @@ import {
   cancelUnlockWindow,
   getReviewView,
   isUnlockedNow,
+  listPublishQueue,
   listReviewQueue,
   publishArticle,
   publishRevision,
@@ -112,6 +113,52 @@ describe("US-30 review queue", () => {
     expect(listReviewQueue(h.ctx(), h.as(ADM1))).toHaveLength(3);
     expect(listReviewQueue(h.ctx(), h.as(SYS))).toHaveLength(3);
   });
+});
+
+describe("publish queue (approved, not yet live)", () => {
+  it("lists approved articles and revisions, unscheduled first, then scheduled by publish time", async () => {
+    const s = await seedQueueForPublish();
+    const queue = listPublishQueue(h.ctx(), h.as(REV1));
+    // Drafts and items still in review are not listed.
+    expect(queue.map((q) => [q.articleId, q.kind, q.status])).toEqual([
+      [s.appr, "article", "approved"],
+      [s.q1, "article", "approved"],
+      [s.rev, "revision", "approved"],
+      [s.soon, "article", "scheduled"],
+      [s.late, "article", "scheduled"],
+    ]);
+    expect(queue.find((q) => q.articleId === s.q1)?.approvedAt).toBeInstanceOf(Date);
+    expect(queue.find((q) => q.articleId === s.soon)?.scheduledAt).toBeInstanceOf(Date);
+  });
+
+  it("drops an article once it is published, and filters like the review queue", async () => {
+    const s = await seedQueueForPublish();
+    publishArticle(h.ctx(), h.as(REV1), s.q1);
+    expect(listPublishQueue(h.ctx(), h.as(REV1)).map((q) => q.articleId)).not.toContain(s.q1);
+    expect(listPublishQueue(h.ctx(), h.as(REV1), { authorId: h.userRow(REP2).id }).map((q) => q.articleId)).toEqual([s.soon]);
+  });
+
+  it("is refused to reporters and members", async () => {
+    await seedQueueForPublish();
+    await expectDenied(() => listPublishQueue(h.ctx(), h.as(REP1)));
+    await expectDenied(() => listPublishQueue(h.ctx(), h.as(MEM)));
+  });
+
+  async function seedQueueForPublish() {
+    await makeArticle(h, REP1, "p-draft");
+    await makeArticle(h, REP1, "p-review", "in_review");
+    const appr = await makeArticle(h, REP1, "p-appr", "approved");
+    h.advance(MINUTE);
+    const q1 = await makeArticle(h, REP1, "q-one", "in_review");
+    approveArticle(h.ctx(), h.as(REV1), q1);
+    h.advance(MINUTE);
+    const rev = await withRevision("p-rev", "rev_approved");
+    const late = await makeArticle(h, REP1, "p-late", "approved");
+    scheduleArticle(h.ctx(), h.as(REV1), late, new Date(h.now.getTime() + 5 * HOUR));
+    const soon = await makeArticle(h, REP2, "p-soon", "approved");
+    scheduleArticle(h.ctx(), h.as(REV1), soon, new Date(h.now.getTime() + 2 * HOUR));
+    return { appr, q1, rev, late, soon };
+  }
 });
 
 describe("US-31 editorial preview", () => {

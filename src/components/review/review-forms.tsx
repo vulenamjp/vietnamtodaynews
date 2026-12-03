@@ -27,13 +27,29 @@ function Hidden({ op, articleId }: { op: ReviewOp; articleId: string }) {
 }
 
 /** A single-button operation (approve, publish, cancel schedule …). */
-export function ReviewButton({ op, articleId, label, variant = "default" }: { op: ReviewOp; articleId: string; label: string; variant?: "default" | "outline" | "destructive" }) {
+export function ReviewButton({
+  op,
+  articleId,
+  label,
+  variant = "default",
+  size,
+  returnTo,
+}: {
+  op: ReviewOp;
+  articleId: string;
+  label: string;
+  variant?: "default" | "outline" | "destructive";
+  size?: "sm";
+  /** "queue": come back to /review afterwards instead of the article's review page. */
+  returnTo?: "queue";
+}) {
   const [state, action, pending] = useReview();
   return (
     <form action={action} className="flex flex-col gap-gutter-xs">
       <Hidden op={op} articleId={articleId} />
+      {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
       <FormMessage state={state} />
-      <Button type="submit" variant={variant} disabled={pending} className={variant === "outline" ? "bg-surface-lowest" : undefined}>
+      <Button type="submit" variant={variant} size={size} disabled={pending} className={variant === "outline" ? "bg-surface-lowest" : undefined}>
         {pending ? "処理中…" : label}
       </Button>
     </form>

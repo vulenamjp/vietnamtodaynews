@@ -144,6 +144,75 @@ export function listReviewQueue(ctx: ServiceContext, actor: Actor, filter: { cat
     .sort((a, b) => (a.submittedAt?.getTime() ?? 0) - (b.submittedAt?.getTime() ?? 0));
 }
 
+export type PublishQueueItem = Omit<QueueItem, "submittedAt"> & {
+  status: "approved" | "scheduled";
+  approvedAt: Date | null;
+  scheduledAt: Date | null;
+};
+
+/**
+ * Approved articles and revisions not yet live, shown under the review queue
+ * so reviewers can publish them without hunting for them. Unscheduled items
+ * first (oldest approval first), then scheduled ones by publish time.
+ */
+export function listPublishQueue(ctx: ServiceContext, actor: Actor, filter: { categoryId?: string; authorId?: string } = {}): PublishQueueItem[] {
+  reviewer(ctx, actor, "review.queue");
+  const authorLabel = sql<string>`coalesce(${users.displayName}, ${users.deletedEmail}, ${users.email})`;
+
+  const articleRows = ctx.db
+    .select({
+      articleId: articles.id,
+      title: articles.title,
+      slug: articles.slug,
+      categoryId: articles.categoryId,
+      categoryName: categories.name,
+      authorId: articles.authorId,
+      authorLabel,
+      aiAssisted: articles.aiAssisted,
+      rawStatus: articles.status,
+      approvedAt: articles.approvedAt,
+      scheduledAt: articles.scheduledAt,
+    })
+    .from(articles)
+    .innerJoin(users, eq(users.id, articles.authorId))
+    .leftJoin(categories, eq(categories.id, articles.categoryId))
+    .where(or(eq(articles.status, "approved"), eq(articles.status, "scheduled")))
+    .all()
+    .map(({ rawStatus, ...r }): PublishQueueItem => ({ ...r, kind: "article", revisionId: null, status: rawStatus === "scheduled" ? "scheduled" : "approved" }));
+
+  const revisionRows = ctx.db
+    .select({
+      articleId: articles.id,
+      revisionId: articleRevisions.id,
+      title: articleRevisions.title,
+      slug: articles.slug,
+      categoryId: articleRevisions.categoryId,
+      categoryName: categories.name,
+      authorId: articles.authorId,
+      authorLabel,
+      aiAssisted: articles.aiAssisted,
+      rawStatus: articleRevisions.status,
+      approvedAt: articleRevisions.approvedAt,
+      scheduledAt: articleRevisions.scheduledAt,
+    })
+    .from(articleRevisions)
+    .innerJoin(articles, eq(articles.id, articleRevisions.articleId))
+    .innerJoin(users, eq(users.id, articles.authorId))
+    .leftJoin(categories, eq(categories.id, articleRevisions.categoryId))
+    .where(and(or(eq(articleRevisions.status, "rev_approved"), eq(articleRevisions.status, "rev_scheduled")), isNull(articleRevisions.closedAt)))
+    .all()
+    .map(({ rawStatus, ...r }): PublishQueueItem => ({ ...r, kind: "revision", status: rawStatus === "rev_scheduled" ? "scheduled" : "approved" }));
+
+  const key = (item: PublishQueueItem) => [item.status === "scheduled" ? 1 : 0, (item.status === "scheduled" ? item.scheduledAt : item.approvedAt)?.getTime() ?? 0];
+  return [...articleRows, ...revisionRows]
+    .filter((item) => (!filter.categoryId || item.categoryId === filter.categoryId) && (!filter.authorId || item.authorId === filter.authorId))
+    .sort((a, b) => {
+      const [ga, ta] = key(a);
+      const [gb, tb] = key(b);
+      return ga - gb || ta - tb;
+    });
+}
+
 // ---------------------------------------------------------------------------
 // US-32 approve / reject
 // ---------------------------------------------------------------------------

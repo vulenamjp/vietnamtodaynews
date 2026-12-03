@@ -73,6 +73,8 @@ export async function reviewAction(_prev: FormState, formData: FormData): Promis
     return toFormState(error, values);
   }
   // Approve / reject send the reviewer back to the queue; everything else stays on the article.
-  if (op === "approve" || op === "reject" || op === "approveRevision" || op === "rejectRevision") redirect(`/review?done=${op}`);
+  // Publishing from the queue's 公開待ち list also returns to the queue.
+  const backToQueue = op === "approve" || op === "reject" || op === "approveRevision" || op === "rejectRevision" || field(formData, "returnTo") === "queue";
+  if (backToQueue) redirect(`/review?done=${op}`);
   redirect(`/review/${encodeURIComponent(id)}?done=${op}`);
 }
