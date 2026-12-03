@@ -26,7 +26,7 @@ export type S3BucketOptions = {
   secretAccessKey: string;
   bucket: string;
   /** Injected for tests. */
-  fetch?: (request: Request) => Promise<Response>;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
   now?: () => Date;
 };
 
@@ -64,8 +64,13 @@ export class S3Bucket {
     return this.options.now?.() ?? new Date();
   }
 
-  private send(request: Request) {
-    return (this.options.fetch ?? fetch)(request);
+  /**
+   * Always a URL plus init, never a Request: Next.js's patched fetch rebuilds a
+   * Request input from its body stream, which drops Content-Length, and R2
+   * refuses such a PUT above ~64 KB with 411 MissingContentLength.
+   */
+  private send(url: string, init: RequestInit) {
+    return (this.options.fetch ?? fetch)(url, init);
   }
 
   /** Keys are validated (letters, digits, . _ - and /), so they need no encoding. */
@@ -76,13 +81,10 @@ export class S3Bucket {
 
   /** A request signed in the Authorization header. */
   async request(method: "GET" | "PUT" | "HEAD" | "DELETE", key: string, init: { body?: string | Uint8Array; headers?: Record<string, string> } = {}) {
-    const signed = await this.client.sign(this.objectUrl(key), {
-      method,
-      body: init.body as BodyInit | undefined,
-      headers: init.headers,
-      aws: { datetime: amzDate(this.now()) },
-    });
-    return this.send(signed);
+    const body = init.body as BodyInit | undefined;
+    const signed = await this.client.sign(this.objectUrl(key), { method, body, headers: init.headers, aws: { datetime: amzDate(this.now()) } });
+    // Send the body we hold (string or bytes, so its length is known), not signed.body (a stream).
+    return this.send(signed.url, { method, headers: signed.headers, body });
   }
 
   /** A presigned GET URL valid for `ttlSeconds` (query-string signature). */
@@ -96,7 +98,7 @@ export class S3Bucket {
 
   /** Fetches a presigned URL (no extra credentials attached). */
   fetchUrl(url: string) {
-    return this.send(new Request(url, { method: "GET" }));
+    return this.send(url, { method: "GET" });
   }
 
   async exists(key: string): Promise<boolean> {

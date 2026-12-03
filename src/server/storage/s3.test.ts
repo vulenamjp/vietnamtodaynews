@@ -21,7 +21,10 @@ function fakeS3(clock: () => Date) {
   const reSign = (init: { url: string; method: string; headers?: Headers; signQuery?: boolean; datetime: string }) =>
     new AwsV4Signer({ ...init, accessKeyId: ACCESS_KEY, secretAccessKey: SECRET, service: "s3", region: "auto" }).sign();
 
-  async function handle(request: Request): Promise<Response> {
+  async function handle(input: string, init: RequestInit = {}): Promise<Response> {
+    // Like R2: a streamed body goes out without Content-Length and is refused.
+    if (init.body instanceof ReadableStream) return new Response("MissingContentLength", { status: 411 });
+    const request = new Request(input, init);
     requests.push(request.clone());
     const url = new URL(request.url);
     const [, bucket, ...rest] = url.pathname.split("/");
@@ -108,16 +111,16 @@ describe("S3ContentStore (private R2 bucket, US-53)", () => {
     await new S3ContentStore({ bucket, ttlSeconds: 300 }).put(KEY, HTML);
     const { url } = await bucket.presignGet(KEY, 300);
 
-    expect((await s3.handle(new Request(url.split("?")[0]))).status).toBe(403);
+    expect((await s3.handle(url.split("?")[0])).status).toBe(403);
     const otherKey = url.replace("/a1/", "/a2/");
-    expect((await s3.handle(new Request(otherKey))).status).toBe(403);
+    expect((await s3.handle(otherKey)).status).toBe(403);
     const longer = url.replace("X-Amz-Expires=300", "X-Amz-Expires=86400");
-    expect((await s3.handle(new Request(longer))).status).toBe(403);
+    expect((await s3.handle(longer)).status).toBe(403);
 
     clock = new Date(clock.getTime() + 300_000);
-    expect((await s3.handle(new Request(url))).status).toBe(200);
+    expect((await s3.handle(url)).status).toBe(200);
     clock = new Date(clock.getTime() + 1000);
-    expect((await s3.handle(new Request(url))).status).toBe(403);
+    expect((await s3.handle(url)).status).toBe(403);
   });
 
   it("maps 404 to ContentNotFoundError and 403 (e.g. wrong key) to ContentAccessDeniedError", async () => {
@@ -157,6 +160,14 @@ describe("S3MediaStore (public R2 bucket, DEC-22)", () => {
     expect(media.keyFromUrl("/media/images/abc.png")).toBe("images/abc.png");
     expect(media.keyFromUrl("https://evil.example/images/abc.png")).toBeNull();
     expect(media.keyFromUrl("https://img.news.example.com/../x.png")).toBeNull();
+  });
+
+  it("uploads a real-sized image with its bytes as the body, not a stream (R2 needs Content-Length)", async () => {
+    const big = new Uint8Array(200_000);
+    big.set(PNG);
+    const media = store();
+    const key = await media.put(big, "image/png");
+    expect(await media.read(key)).toEqual(big);
   });
 
   it("read of a missing image is null; delete is idempotent", async () => {
