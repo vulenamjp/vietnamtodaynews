@@ -139,8 +139,9 @@ export async function changePasswordAction(_prev: FormState, formData: FormData)
       currentPassword: field(formData, "currentPassword"),
       newPassword,
     });
-    return { ok: true, message: "パスワードを変更しました。他の端末のログインは解除されました。" };
   } catch (error) {
     return toFormState(error);
   }
+  // Outside the try: redirect() throws. The account page shows the success message.
+  redirect("/account?passwordChanged=1");
 }

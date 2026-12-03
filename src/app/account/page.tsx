@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "マイページ", robots: { index: f
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const actor = await requirePageUser("/account");
-  const { withdrawn, redeemed } = await searchParams;
+  const { withdrawn, redeemed, passwordChanged } = await searchParams;
   const { user } = actor;
   const isMember = user.role === "member";
   const ctx = await getRequestContext();
@@ -40,6 +40,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
 
   return (
     <AccountShell active="/account" title="マイページ">
+      {passwordChanged === "1" ? (
+        <FormMessage state={{ ok: true, message: "パスワードを変更しました。他の端末のログインは解除されました。" }} />
+      ) : null}
       <Section title="アカウント情報">
         <dl className="grid gap-gutter-xs font-body text-body-md sm:grid-cols-[10rem_1fr]">
           <dt className="font-label text-label-md text-on-surface-variant">メールアドレス</dt>
